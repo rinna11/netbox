@@ -323,6 +323,45 @@ class AggregateTest(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+    @tag('regression')
+    def test_graphql_family_filter(self):
+        self.add_permissions('ipam.view_aggregate')
+        rir = RIR.objects.first()
+        Aggregate.objects.create(prefix=IPNetwork('2001:db8::/32'), rir=rir)
+
+        expected_v4 = {str(aggregate.prefix) for aggregate in Aggregate.objects.all() if aggregate.prefix.version == 4}
+        expected_v6 = {str(aggregate.prefix) for aggregate in Aggregate.objects.all() if aggregate.prefix.version == 6}
+
+        url = reverse('graphql')
+
+        query_v4 = """
+        {
+            aggregate_list(filters: {family: FAMILY_4}) {
+                prefix
+            }
+        }
+        """
+        response = self.client.post(url, data={'query': query_v4}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        payload = json.loads(response.content)
+        self.assertNotIn('errors', payload)
+        prefixes = {row['prefix'] for row in payload['data']['aggregate_list']}
+        self.assertSetEqual(prefixes, expected_v4)
+
+        query_v6 = """
+        {
+            aggregate_list(filters: {family: FAMILY_6}) {
+                prefix
+            }
+        }
+        """
+        response = self.client.post(url, data={'query': query_v6}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        payload = json.loads(response.content)
+        self.assertNotIn('errors', payload)
+        prefixes = {row['prefix'] for row in payload['data']['aggregate_list']}
+        self.assertSetEqual(prefixes, expected_v6)
+
 
 class RoleTest(APIViewTestCases.APIViewTestCase):
     model = Role
